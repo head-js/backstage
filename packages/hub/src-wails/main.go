@@ -121,7 +121,7 @@ func run() error {
 
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:  "Backstage Hub",
-		Width:  720,
+		Width:  800,
 		Height: 480,
 	})
 
