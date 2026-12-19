@@ -11,6 +11,7 @@ import (
 
 	"backstage.lisitede.com/hub/internal/config"
 	"backstage.lisitede.com/hub/internal/server"
+	"backstage.lisitede.com/hub/internal/typing"
 	"backstage.lisitede.com/hub/internal/vault"
 )
 
@@ -33,11 +34,10 @@ func NewHubService(srv *server.Server) *HubService {
 }
 
 func (h *HubService) GetStatus() Status {
-	addr := h.server.Addr()
 	return Status{
 		Version: config.Version,
-		Addr:    addr,
-		BaseURL: "http://" + addr,
+		Addr:    h.server.Addr(),
+		BaseURL: h.server.BaseURL(),
 		Running: h.server.Running(),
 	}
 }
@@ -76,7 +76,8 @@ func run() error {
 	}
 
 	vaultStore := vault.New()
-	srv, err := server.Start(cfg, vaultStore)
+	receiver := typing.NewReceiver()
+	srv, err := server.Start(cfg, vaultStore, receiver)
 	if err != nil {
 		return fmt.Errorf("start http server: %w", err)
 	}
@@ -105,6 +106,10 @@ func run() error {
 		},
 		OnShutdown: srv.Stop,
 	})
+	receiver.SetDeliverer(func(text string) error {
+		app.Event.Emit(typing.TextReceivedEvent, text)
+		return nil
+	})
 
 	go func() {
 		if err := <-srv.Err(); err != nil {
@@ -120,9 +125,11 @@ func run() error {
 	}
 
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:  "Backstage Hub",
-		Width:  800,
-		Height: 480,
+		Title:     "Backstage Hub",
+		Width:     960,
+		Height:    640,
+		MinWidth:  760,
+		MinHeight: 520,
 	})
 
 	setupTray(app, window)

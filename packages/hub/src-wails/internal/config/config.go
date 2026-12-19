@@ -3,8 +3,6 @@ package config
 import (
 	"errors"
 	"fmt"
-	"os"
-	"strconv"
 
 	"github.com/zalando/go-keyring"
 )
@@ -26,7 +24,7 @@ type Config struct {
 
 func Default() Config {
 	return Config{
-		Host: "127.0.0.1",
+		Host: "0.0.0.0",
 		Port: 20080,
 	}
 }
@@ -44,14 +42,6 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("load Vikunja token: %w", err)
 	}
 
-	if v := os.Getenv("HUB_HOST"); v != "" {
-		cfg.Host = v
-	}
-	if v := os.Getenv("HUB_PORT"); v != "" {
-		if port, err := strconv.Atoi(v); err == nil {
-			cfg.Port = port
-		}
-	}
 	return cfg, nil
 }
 
