@@ -17,7 +17,6 @@ import (
 	"backstage.lisitede.com/hub/internal/config"
 	mcpwhiteboard "backstage.lisitede.com/hub/internal/mcp-whiteboard"
 	"backstage.lisitede.com/hub/internal/mcpserver"
-	"backstage.lisitede.com/hub/internal/typing"
 	"backstage.lisitede.com/hub/internal/vault"
 )
 
@@ -58,8 +57,6 @@ type Server struct {
 	mcpServer       *mcpserver.Server
 	whiteboardMCP   *mcpwhiteboard.Server
 	listener        net.Listener
-	host            string
-	baseURL         string
 	serveDone       chan struct{}
 	serveErr        error
 	errCh           chan error
@@ -68,7 +65,7 @@ type Server struct {
 	stopDone        chan struct{}
 }
 
-func Start(cfg config.Config, vaultStore *vault.Store, receiver typing.TextReceiver) (*Server, error) {
+func Start(cfg config.Config, vaultStore *vault.Store) (*Server, error) {
 	mux := http.NewServeMux()
 	newAPI(mux)
 	mcpServer := mcpserver.New(config.Version)
@@ -76,9 +73,6 @@ func Start(cfg config.Config, vaultStore *vault.Store, receiver typing.TextRecei
 	mux.Handle("/mcp-other", mcpServer.Handler())
 	mux.Handle("/mcp-whiteboard", whiteboardMCP.Handler())
 	mux.Handle("GET /vault-api/get", vault.NewHandler(vaultStore))
-	typingHandler := typing.NewHandler(receiver)
-	mux.Handle("/ping", typingHandler)
-	mux.Handle("/typing", typingHandler)
 
 	listener, err := net.Listen("tcp", net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)))
 	if err != nil {
@@ -102,26 +96,11 @@ func Start(cfg config.Config, vaultStore *vault.Store, receiver typing.TextRecei
 		mcpServer:       mcpServer,
 		whiteboardMCP:   whiteboardMCP,
 		listener:        listener,
-		host:            cfg.Host,
 		serveDone:       make(chan struct{}),
 		errCh:           make(chan error, 1),
 		shutdownTimeout: 10 * time.Second,
 		stopDone:        make(chan struct{}),
 	}
-	connection := s.ConnectionInfo()
-	if connection.UnavailableReason != "" {
-		_ = listener.Close()
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if shutdownErr := mcpServer.Shutdown(ctx); shutdownErr != nil {
-			log.Printf("backstage-hub MCP cleanup after address failure: %v", shutdownErr)
-		}
-		if shutdownErr := whiteboardMCP.Shutdown(ctx); shutdownErr != nil {
-			log.Printf("backstage-hub Whiteboard MCP cleanup after address failure: %v", shutdownErr)
-		}
-		return nil, fmt.Errorf("connection address: %s", connection.UnavailableReason)
-	}
-	s.baseURL = connection.BaseURL
 	go s.serve()
 	log.Printf("backstage-hub listening on http://%s", s.Addr())
 	return s, nil
@@ -138,22 +117,6 @@ func (s *Server) serve() {
 
 func (s *Server) Addr() string {
 	return s.listener.Addr().String()
-}
-
-func (s *Server) BaseURL() string {
-	return s.baseURL
-}
-
-func (s *Server) ConnectionInfo() ConnectionInfo {
-	_, portValue, err := net.SplitHostPort(s.listener.Addr().String())
-	if err != nil {
-		return ConnectionInfo{UnavailableReason: fmt.Sprintf("读取实际监听端口失败：%v", err)}
-	}
-	port, err := strconv.Atoi(portValue)
-	if err != nil {
-		return ConnectionInfo{UnavailableReason: fmt.Sprintf("读取实际监听端口失败：%v", err)}
-	}
-	return connectionInfo(s.host, port, systemInterfaces)
 }
 
 func (s *Server) Err() <-chan error {

@@ -11,7 +11,6 @@ import (
 
 	"backstage.lisitede.com/hub/internal/config"
 	"backstage.lisitede.com/hub/internal/server"
-	"backstage.lisitede.com/hub/internal/typing"
 	"backstage.lisitede.com/hub/internal/vault"
 )
 
@@ -37,7 +36,7 @@ func (h *HubService) GetStatus() Status {
 	return Status{
 		Version: config.Version,
 		Addr:    h.server.Addr(),
-		BaseURL: h.server.BaseURL(),
+		BaseURL: "http://" + h.server.Addr(),
 		Running: h.server.Running(),
 	}
 }
@@ -76,8 +75,7 @@ func run() error {
 	}
 
 	vaultStore := vault.New()
-	receiver := typing.NewReceiver()
-	srv, err := server.Start(cfg, vaultStore, receiver)
+	srv, err := server.Start(cfg, vaultStore)
 	if err != nil {
 		return fmt.Errorf("start http server: %w", err)
 	}
@@ -105,10 +103,6 @@ func run() error {
 			DisableQuitOnLastWindowClosed: true,
 		},
 		OnShutdown: srv.Stop,
-	})
-	receiver.SetDeliverer(func(text string) error {
-		app.Event.Emit(typing.TextReceivedEvent, text)
-		return nil
 	})
 
 	go func() {

@@ -2,7 +2,6 @@ import { NavLink } from "react-router-dom";
 
 const items = [
   { path: "/vault", label: "Vault" },
-  { path: "/typing", label: "Typing" },
 ];
 
 export function Sidebar() {
